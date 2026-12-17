@@ -51,25 +51,26 @@ const req = { model: "deepseek-flash", system: "Return JSON.", messages: [{ role
 describe("OpenAI-compatible adapter", () => {
   it("sends JSON mode, system prompt and temperature, and reads usage", async () => {
     const { fn, calls } = fakeFetch({ status: 200, body: { model: "deepseek-flash", choices: [{ message: { content: '{"a":1}' }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 5 } } });
-    const out = await openAiCompatible("DeepSeek", "https://api.deepseek.com/", "k", fn)(req);
+    const out = await openAiCompatible("deepseek", "https://api.deepseek.com/", "k", fn)(req);
     expect(calls[0].url).toBe("https://api.deepseek.com/chat/completions");
-    expect(calls[0].body).toMatchObject({ temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system" }, { role: "user" }] });
+    expect(calls[0].body).toMatchObject({ temperature: 0, thinking: { type: "disabled" }, response_format: { type: "json_object" }, messages: [{ role: "system" }, { role: "user" }] });
     expect(out).toMatchObject({ text: '{"a":1}', inputTokens: 12, outputTokens: 5, refused: false });
   });
   it("maps 401 to an auth error", async () => {
-    const { fn } = fakeFetch({ status: 401, body: { error: { message: "bad key" } } });
-    await expect(openAiCompatible("Qwen", "https://x", "k", fn)(req)).rejects.toMatchObject({ kind: "auth" });
+    const { fn, calls } = fakeFetch({ status: 401, body: { error: { message: "bad key" } } });
+    await expect(openAiCompatible("qwen", "https://x", "k", fn)(req)).rejects.toMatchObject({ kind: "auth" });
+    expect(calls[0].body).not.toHaveProperty("thinking");
   });
   it("treats Qwen content moderation as a refusal", async () => {
     const { fn } = fakeFetch({ status: 400, body: { error: { code: "data_inspection_failed", message: "inappropriate" } } });
-    await expect(openAiCompatible("Qwen", "https://x", "k", fn)(req)).rejects.toBeInstanceOf(ProviderError);
+    await expect(openAiCompatible("qwen", "https://x", "k", fn)(req)).rejects.toBeInstanceOf(ProviderError);
   });
   it("retries a 503 and then succeeds", async () => {
     const { fn, calls } = fakeFetch(
       { status: 503, body: {} },
       { status: 200, body: { choices: [{ message: { content: "{}" }, finish_reason: "content_filter" }] } },
     );
-    const out = await openAiCompatible("DeepSeek", "https://x", "k", fn)(req);
+    const out = await openAiCompatible("deepseek", "https://x", "k", fn)(req);
     expect(calls).toHaveLength(2);
     expect(out.refused).toBe(true);
   }, 10_000);
