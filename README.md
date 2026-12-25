@@ -42,6 +42,8 @@ Set one API key in `.env` and restart. With no key, every AI step uses a **deter
 | `npm run jobs:retention` | Deletes student data older than 12 months |
 | `npm run db:reset` | Wipes and reseeds the local DB |
 
+GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, unit tests, production build and end-to-end tests on every pull request and on `main`. It uses the mock AI provider, so it needs no API keys.
+
 ## Where things are
 - `lib/scoring/readiness.ts`: readiness score and gap priority (pure functions, §7)
 - `lib/llm/`: client wrapper (validation, retry, cost logging), one prompt + zod schema per task, mock provider
