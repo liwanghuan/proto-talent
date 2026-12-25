@@ -78,13 +78,27 @@ export interface CallCtx {
   diagnosisId?: string;
 }
 
-export function extractJson(text: string): unknown {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const body = (fenced ? fenced[1] : text).trim();
-  const start = body.indexOf("{");
-  const end = body.lastIndexOf("}");
+function parseOuterObject(text: string): unknown {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
   if (start === -1 || end === -1) throw new SyntaxError("No JSON object in response");
-  return JSON.parse(body.slice(start, end + 1));
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+export function extractJson(text: string): unknown {
+  try {
+    // Try the whole response first: a string value may itself contain a code fence.
+    return parseOuterObject(text);
+  } catch (err) {
+    // Prose around a fenced object can contain braces of its own; fall back to the fence.
+    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (!fenced) throw err;
+    try {
+      return parseOuterObject(fenced[1]);
+    } catch {
+      throw err;
+    }
+  }
 }
 
 async function logCall(ctx: CallCtx, props: Record<string, unknown>) {

@@ -22,7 +22,10 @@ export function InterviewChat({ sessionId, turns }: { sessionId: string; turns: 
   const visible = turns.filter((t) => t.scored || t === current);
   const words = answer.trim().split(/\s+/).filter(Boolean).length;
 
-  useEffect(() => bottom.current?.scrollIntoView({ behavior: "smooth" }), [turns]);
+  // Keep the braces: newer Chrome returns a Promise from scrollIntoView, and React would call it as the cleanup function.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth" });
+  }, [turns]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
