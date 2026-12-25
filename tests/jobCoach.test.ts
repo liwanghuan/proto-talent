@@ -15,6 +15,25 @@ const input = {
 };
 
 describe("job-search coach task", () => {
+  it("keeps a valid reply even when follow-up suggestions are missing or malformed", () => {
+    for (const suggested_questions of [undefined, null, [], "invalid", [false, " ", "x".repeat(181)]]) {
+      expect(JobCoachReplySchema.parse({ reply: "Good start.", suggested_questions })).toEqual({
+        reply: "Good start.",
+        suggested_questions: [],
+      });
+    }
+    expect(JobCoachReplySchema.safeParse({ reply: " " }).success).toBe(false);
+  });
+
+  it("keeps up to three distinct usable questions in order", () => {
+    const limit = "问".repeat(180);
+    const result = JobCoachReplySchema.parse({
+      reply: "Good start.",
+      suggested_questions: [" ", 1, " First? ", "First?", limit + "?", limit, "Third?", "Fourth?"],
+    });
+    expect(result.suggested_questions).toEqual(["First?", limit, "Third?"]);
+  });
+
   it("returns a schema-valid, role-specific mock answer", () => {
     const reply = jobCoachTask.schema.parse(jobCoachTask.mock(input));
     expect(reply.reply).toContain("Backend Engineer");

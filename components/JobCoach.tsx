@@ -37,8 +37,7 @@ export function JobCoach({ diagnosisId }: JobCoachProps) {
 
     const history = messages.slice(-10);
     const userMessage: Message = { role: "user", content };
-    setMessages((current) => [...current, userMessage].slice(-12));
-    setDraft("");
+    setDraft(question);
     setError("");
     setBusy(true);
 
@@ -59,7 +58,8 @@ export function JobCoach({ diagnosisId }: JobCoachProps) {
       }
 
       const reply: Message = { role: "assistant", content: data.reply };
-      setMessages((current) => [...current, reply].slice(-12));
+      setMessages((current) => [...current, userMessage, reply].slice(-12));
+      setDraft("");
       const nextQuestions = Array.isArray(data.suggested_questions)
         ? data.suggested_questions.filter((item): item is string => typeof item === "string").slice(0, 3)
         : [];
@@ -81,7 +81,8 @@ export function JobCoach({ diagnosisId }: JobCoachProps) {
       <div>
         <h2 className="text-lg font-semibold">Job-search coach</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Ask about your diagnosis, next steps, resume evidence, or interview preparation. Conversation history stays in this page session.
+          We send your question and up to 10 recent messages to our AI service with your resume, job description,
+          diagnosis and any learning plan. Please leave out contact details. This chat clears when you reload the page.
         </p>
       </div>
 
@@ -114,7 +115,7 @@ export function JobCoach({ diagnosisId }: JobCoachProps) {
             <button
               key={question}
               type="button"
-              disabled={busy}
+              disabled={busy || !!draft.trim()}
               onClick={() => void send(question)}
               className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
@@ -130,6 +131,7 @@ export function JobCoach({ diagnosisId }: JobCoachProps) {
         </label>
         <textarea
           id="job-coach-question"
+          readOnly={busy}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={2000}

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { decrypt } from "@/lib/privacy/crypto";
+import { redactContacts } from "@/lib/privacy/redact";
 import { getRole, skillName } from "@/lib/skills/taxonomy";
 import { runTask } from "@/lib/llm/client";
 import { jobCoachTask, type JobCoachMessage } from "@/lib/llm/prompts/jobCoach";
@@ -59,8 +60,8 @@ export async function answerWithJobCoach(
       })),
       recommendations: recommendations.slice(0, 3),
       planSummary: planSummary(plan?.planJson ?? null),
-      history,
-      question,
+      history: history.map(({ role, content }) => ({ role, content: redactContacts(content) })),
+      question: redactContacts(question),
     },
     { userId, diagnosisId: diagnosis.id },
   );

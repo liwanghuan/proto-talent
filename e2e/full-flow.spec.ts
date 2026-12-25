@@ -60,16 +60,19 @@ test("student asks the job-search coach a question and follows up in Chinese", a
   const heading = page.getByRole("heading", { name: "Job-search coach" });
   await expect(heading).toBeVisible();
   const coach = page.locator("section").filter({ has: heading });
+  await expect(coach.getByText(/to our AI service/)).toBeVisible();
   const chatLog = coach.locator('[aria-live="polite"]');
   const coachPath = `/api${new URL(page.url()).pathname}/coach`;
 
-  async function askCoach(message: string) {
-    await coach.getByLabel("Your question").fill(message);
+  const draft = coach.getByLabel("Your question");
+  const send = coach.getByRole("button", { name: "Ask coach", exact: true });
+
+  async function submitQuestion() {
     const [response] = await Promise.all([
       page.waitForResponse((response) =>
         response.request().method() === "POST" && new URL(response.url()).pathname === coachPath,
       ),
-      coach.getByRole("button", { name: "Ask coach", exact: true }).click(),
+      send.click(),
     ]);
     expect(response.ok(), `Coach request returned HTTP ${response.status()}`).toBe(true);
     const { reply } = await response.json();
@@ -78,11 +81,21 @@ test("student asks the job-search coach a question and follows up in Chinese", a
   }
 
   const firstQuestion = "针对这个后端岗位，我应该优先补齐哪项技能？";
-  const first = await askCoach(firstQuestion);
+  await draft.fill(firstQuestion);
+  const first = await submitQuestion();
   await expect(chatLog.locator(":scope > div")).toHaveText([firstQuestion, first.reply]);
 
   const followUp = "能把刚才提到的技能差距拆成一周的练习任务吗？";
-  const second = await askCoach(followUp);
+  await page.route(coachPath, (route) => route.fulfill({ status: 503, json: { error: "Try again." } }), { times: 1 });
+  await draft.fill(followUp);
+  await send.click();
+  await expect(coach.getByRole("alert")).toHaveText("Try again.");
+  await expect(draft).toHaveValue(followUp);
+  await expect(chatLog.locator(":scope > div")).toHaveText([firstQuestion, first.reply]);
+
+  const second = await submitQuestion();
+  await expect(draft).toHaveValue("");
+  await expect(coach.getByRole("alert")).toHaveCount(0);
   expect(second.request).toMatchObject({
     message: followUp,
     history: [

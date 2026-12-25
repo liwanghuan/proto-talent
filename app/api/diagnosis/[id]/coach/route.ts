@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUser, ownedDiagnosis } from "@/lib/auth/session";
+import { currentUser, hasConsent, ownedDiagnosis } from "@/lib/auth/session";
 import { handleError, jsonError } from "@/lib/http";
 import { answerWithJobCoach } from "@/lib/coach/jobCoach";
 import { JobCoachRequestSchema } from "@/lib/llm/schemas/jobCoach";
@@ -11,7 +11,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const user = await currentUser();
   if (!user) return jsonError("Please log in.", 401);
   const diagnosis = await ownedDiagnosis(id, user);
-  if (!diagnosis) return jsonError("Not found.", 404);
+  if (!diagnosis || diagnosis.userId !== user.id) return jsonError("Not found.", 404);
+  if (!(await hasConsent(user.id))) return jsonError("Reload and review the updated consent form to use the coach.", 403);
 
   let body: unknown;
   try {
