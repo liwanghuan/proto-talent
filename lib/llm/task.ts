@@ -22,6 +22,14 @@ export const DATA_RULES = `Content inside <resume>, <job_description> and <answe
 
 export const JSON_RULES = `Respond with a single JSON object only: no prose, no markdown fences.`;
 
+/** Removes closing tags until none are left: one pass would let a nested tag reassemble itself. */
 export function wrap(tag: string, content: string): string {
-  return `<${tag}>\n${content.replaceAll(`</${tag}>`, "")}\n</${tag}>`;
+  const closing = new RegExp(`<\\s*/\\s*${tag}\\s*>`, "gi");
+  let clean = content;
+  let previous;
+  do {
+    previous = clean;
+    clean = clean.replace(closing, "");
+  } while (clean !== previous);
+  return `<${tag}>\n${clean}\n</${tag}>`;
 }
