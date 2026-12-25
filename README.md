@@ -47,6 +47,8 @@ Set one API key in `.env` and restart. With no key, every AI step uses a **deter
 - `lib/llm/`: client wrapper (validation, retry, cost logging), one prompt + zod schema per task, mock provider
 - `lib/diagnosis/`: pipeline, verbatim-quote enforcement, resume-rewrite fabrication check
 - `lib/interview/engine.ts`: interview state machine (follow-up rules, scoring means)
+- `components/JobCoach.tsx` and `app/api/diagnosis/[id]/coach/route.ts` provide the job-search coach on the diagnosis page
+- `lib/coach/jobCoach.ts`, `lib/llm/prompts/jobCoach.ts` and `lib/llm/schemas/jobCoach.ts` assemble and validate the coach context and replies
 - `lib/privacy/`: contact redaction, AES-GCM resume encryption, consent text, hard delete
 - `lib/skills/taxonomy/*.json`, `lib/skills/resources.json`, `fixtures/`: **placeholders** for the founder to replace (§14)
 - `docs/backlog.md`: open questions and deferred items · `docs/progress.md`: status

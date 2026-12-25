@@ -98,13 +98,17 @@ interface ChatCompletionResponse {
 const RETRYABLE = new Set([408, 409, 429, 500, 502, 503, 504]);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function openAiCompatible(name: string, baseUrl: string, apiKey: string, fetchImpl: typeof fetch = fetch) {
+export function openAiCompatible(provider: "deepseek" | "qwen", baseUrl: string, apiKey: string, fetchImpl: typeof fetch = fetch) {
+  const name = PROVIDERS[provider].label;
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
   return async function complete(req: CompletionRequest): Promise<CompletionResult> {
     const body = JSON.stringify({
       model: req.model,
       max_tokens: req.maxTokens,
       temperature: req.temperature,
+      // DeepSeek enables thinking by default and expects reasoning history on some retries.
+      // These bounded JSON tasks use non-thinking mode.
+      ...(provider === "deepseek" ? { thinking: { type: "disabled" } } : {}),
       // JSON mode. Both providers require the word "json" in the prompt; every task prompt has it.
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: req.system }, ...req.messages],
@@ -158,10 +162,10 @@ export function completerFor(provider: RemoteProvider): (req: CompletionRequest)
     case "anthropic":
       return completeAnthropic;
     case "deepseek":
-      return openAiCompatible("DeepSeek", process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com", process.env.DEEPSEEK_API_KEY ?? "");
+      return openAiCompatible("deepseek", process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com", process.env.DEEPSEEK_API_KEY ?? "");
     case "qwen":
       return openAiCompatible(
-        "Qwen",
+        "qwen",
         process.env.QWEN_BASE_URL || "https://dashscope.aliyuncs.com/compatible-mode/v1",
         process.env.DASHSCOPE_API_KEY ?? "",
       );

@@ -1,8 +1,11 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireUser, ownedDiagnosis } from "@/lib/auth/session";
+import { requireUser, ownedDiagnosis, hasConsent } from "@/lib/auth/session";
+import { CONSENT_POINTS, CONSENT_VERSION } from "@/lib/privacy/consent";
+import { ConsentForm } from "@/app/onboard/ConsentForm";
 import { Badge, Bar, Card, LinkButton, PageHeader, ScoreRing, Steps } from "@/components/ui";
 import { FeedbackRating } from "@/components/client";
+import { JobCoach } from "@/components/JobCoach";
 import { getRole, skillName } from "@/lib/skills/taxonomy";
 import { diagnosisView } from "@/lib/views";
 
@@ -129,6 +132,19 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
         </Card>
       )}
 
+      {d.userId === user.id && (
+        <Card>
+          {await hasConsent(user.id) ? (
+            <JobCoach diagnosisId={id} />
+          ) : (
+            <>
+              <h2 className="mb-3 text-lg font-semibold">Review the updated consent form to use the job-search coach</h2>
+              <ConsentForm points={CONSENT_POINTS} version={CONSENT_VERSION} />
+            </>
+          )}
+        </Card>
+      )}
+
       <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <FeedbackRating targetType="diagnosis" targetId={id} initial={feedback?.rating} prompt="How accurate is this diagnosis?" />
         <LinkButton href={`/plan/${id}`}>Next: my plan →</LinkButton>
@@ -136,3 +152,5 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
     </div>
   );
 }
+
+
