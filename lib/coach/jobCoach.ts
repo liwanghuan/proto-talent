@@ -6,14 +6,19 @@ import { runTask } from "@/lib/llm/client";
 import { jobCoachTask, type JobCoachMessage } from "@/lib/llm/prompts/jobCoach";
 import { PlanSchema } from "@/lib/llm/schemas/plan";
 import { track } from "@/lib/events";
-import type { GapRecord } from "@/lib/diagnosis/service";
+import { InterviewSummarySchema } from "@/lib/llm/schemas/interview";
+import { RewriteSchema } from "@/lib/llm/schemas/rewrite";
+import { ParsedJdSchema } from "@/lib/llm/schemas/jd";
+import type { GapRecord, SkillAssessmentRecord } from "@/lib/diagnosis/service";
 
 interface DiagnosisContext {
   id: string;
   readinessScore: number;
   gapsJson: string;
   recommendationsJson: string;
-  targetJob: { roleKey: string; jdText: string };
+  skillAssessmentsJson: string;
+  rewriteJson: string | null;
+  targetJob: { roleKey: string; jdText: string; weeklyHours: number; parsedJson: string };
   resume: { rawText: string };
 }
 
@@ -24,8 +29,9 @@ function planSummary(planJson: string | null): string | null {
     if (!parsed.success) return null;
     return parsed.data.weeks
       .map((week) => {
-        const tasks = week.tasks.map((task) => task.title).join("; ");
-        return `Week ${week.week}: ${week.goal}\nTasks: ${tasks}`;
+        const tasks = week.tasks.map((task) => `${task.title} (${task.hours}h)`).join("; ");
+        const project = week.portfolio_project;
+        return `Week ${week.week}: ${week.goal}\nTasks: ${tasks}` + (project ? `\nProject: ${project.title} — ${project.description}` : "");
       })
       .join("\n\n")
       .slice(0, 5000);
@@ -40,7 +46,18 @@ export async function answerWithJobCoach(
   question: string,
   history: JobCoachMessage[],
 ) {
-  const plan = await prisma.plan.findFirst({ where: { diagnosisId: diagnosis.id }, orderBy: { createdAt: "desc" } });
+  const [plan, interview] = await Promise.all([
+    prisma.plan.findFirst({ where: { diagnosisId: diagnosis.id }, orderBy: { createdAt: "desc" } }),
+    prisma.interviewSession.findFirst({
+      where: { diagnosisId: diagnosis.id, status: "completed" },
+      orderBy: { createdAt: "desc" },
+      select: { summaryJson: true },
+    }),
+  ]);
+  const skills = JSON.parse(diagnosis.skillAssessmentsJson) as SkillAssessmentRecord[];
+  const jd = ParsedJdSchema.safeParse(JSON.parse(diagnosis.targetJob.parsedJson));
+  const rewrite = RewriteSchema.safeParse(JSON.parse(diagnosis.rewriteJson ?? "null"));
+  const feedback = InterviewSummarySchema.safeParse(JSON.parse(interview?.summaryJson ?? "null"));
   const gaps = JSON.parse(diagnosis.gapsJson) as GapRecord[];
   const recommendations = JSON.parse(diagnosis.recommendationsJson) as string[];
   const role = getRole(diagnosis.targetJob.roleKey);
@@ -60,6 +77,21 @@ export async function answerWithJobCoach(
       })),
       recommendations: recommendations.slice(0, 3),
       planSummary: planSummary(plan?.planJson ?? null),
+      context: {
+        weeklyHours: diagnosis.targetJob.weeklyHours,
+        jobTitle: jd.success ? jd.data.job_title : role.title,
+        unmappedSkills: jd.success ? jd.data.unmapped_skills.slice(0, 8) : [],
+        skills: skills.slice(0, 20).map((skill) => ({
+          name: skillName(skill.skillId),
+          requirement: skill.requirementText.slice(0, 240),
+          coverage: skill.coverage,
+          evidence: skill.evidenceQuotes.slice(0, 2).map((quote) => quote.slice(0, 200)),
+        })),
+        rewriteSuggestions: rewrite.success ? rewrite.data.suggestions.slice(0, 3) : [],
+        interviewFeedback: feedback.success
+          ? { strengths: feedback.data.strengths, issues: feedback.data.main_issues }
+          : null,
+      },
       history: history.map(({ role, content }) => ({ role, content: redactContacts(content) })),
       question: redactContacts(question),
     },

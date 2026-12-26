@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentUser, hasConsent, ownedDiagnosis } from "@/lib/auth/session";
 import { handleError, jsonError } from "@/lib/http";
+import { reserveQuestion } from "@/lib/coach/quota";
 import { answerWithJobCoach } from "@/lib/coach/jobCoach";
 import { JobCoachRequestSchema } from "@/lib/llm/schemas/jobCoach";
 
@@ -25,10 +26,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return jsonError("Enter a message under 2,000 characters and include at most 10 previous messages.", 400);
   }
 
+  let remaining: number | null = null;
   try {
+    remaining = await reserveQuestion(user.id);
+    if (remaining === null) {
+      return NextResponse.json({ error: "Daily coach limit reached. Try again after midnight (UTC+8).", remaining: 0 }, { status: 429 });
+    }
     const result = await answerWithJobCoach(diagnosis, user.id, parsed.data.message, parsed.data.history);
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, remaining });
   } catch (err) {
-    return handleError(err);
+    const failure = handleError(err);
+    if (remaining === null) return failure;
+    return NextResponse.json({ ...await failure.json(), remaining }, { status: failure.status });
   }
 }
