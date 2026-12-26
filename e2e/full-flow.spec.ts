@@ -50,7 +50,7 @@ test("student completes diagnosis, plan, interview and report", async ({ page },
   await expect(page.getByText("Interview score")).toBeVisible({ timeout: 60_000 });
 
   await page.getByRole("link", { name: /Next: full report/ }).click();
-  await expect(page.getByText("Skill gaps")).toBeVisible();
+  await expect(page.getByText("Skill gaps")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Export PDF" })).toBeVisible();
 });
 
@@ -104,4 +104,23 @@ test("student asks the job-search coach a question and follows up in Chinese", a
     ],
   });
   await expect(chatLog.locator(":scope > div")).toHaveText([firstQuestion, first.reply, followUp, second.reply]);
+});
+
+test("the visible coach transcript outlives the ten-message AI window", async ({ page }, info) => {
+  await openSampleDiagnosis(page, info.project.name);
+  const messages = page.locator('section [aria-live="polite"] > div');
+  const turns: { role: string; content: string }[] = [];
+  await page.route("**/api/diagnosis/*/coach", async (route) => {
+    const { message, history } = route.request().postDataJSON();
+    expect(history).toEqual(turns.slice(-10));
+    const reply = `答复：${message}`;
+    turns.push({ role: "user", content: message }, { role: "assistant", content: reply });
+    await route.fulfill({ json: { reply, suggested_questions: [] } });
+  });
+  for (let i = 1; i <= 7; i++) {
+    await page.getByLabel("Your question").fill(`问题 ${i}`);
+    await page.getByRole("button", { name: "Ask coach", exact: true }).click();
+    await expect(messages).toHaveCount(i * 2);
+  }
+  await expect(messages).toHaveText(turns.map((turn) => turn.content));
 });

@@ -18,6 +18,11 @@ export default async function AdminPage() {
     { label: "Interview completion", value: pct(m.interviewCompletionRate), sub: "of diagnosed students" },
     { label: "Avg readiness", value: num(m.avgReadiness, 0), sub: "latest diagnosis per student" },
     { label: "Diagnosis accuracy", value: m.avgAccuracyRating === null ? "–" : `${num(m.avgAccuracyRating)}/5`, sub: `${m.accuracyResponses} ratings` },
+    {
+      label: "Job-search coach cost",
+      value: usd(m.coach.costUsd),
+      sub: `${m.coach.calls} calls · included in student totals${m.coach.estimated ? " · includes estimates" : ""}${m.coach.unpriced ? ` · ${m.coach.unpriced} unpriced` : ""}`,
+    },
     { label: "Avg LLM cost / student", value: usd(m.avgCostPerStudent), sub: m.unpricedCalls ? `${m.unpricedCalls} calls have no price set (LLM_PRICES)` : m.costEstimated ? "includes mock estimates" : `${m.totalLlmCalls} calls` },
   ];
   return (

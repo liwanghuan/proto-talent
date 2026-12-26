@@ -38,6 +38,7 @@ export async function pilotMetrics() {
 
   const studentIds = new Set(students.map((s) => s.id));
   const studentEvents = events.filter((e) => e.userId && studentIds.has(e.userId));
+  const coachCalls = studentEvents.filter((e) => e.task === "job_search_coach");
   const totalCost = studentEvents.reduce((s, e) => s + (e.costUsd ?? 0), 0);
   const costUsers = new Set(studentEvents.map((e) => e.userId)).size;
 
@@ -55,7 +56,7 @@ export async function pilotMetrics() {
   // Full-flow cost = diagnosis + plan + interview calls tagged with the same diagnosisId.
   const costByDiagnosis = new Map<string, { cost: number; calls: number; tasks: Set<string>; estimated: boolean }>();
   for (const e of events) {
-    if (!e.diagnosisId) continue;
+    if (!e.diagnosisId || e.task === "job_search_coach") continue;
     const row = costByDiagnosis.get(e.diagnosisId) ?? { cost: 0, calls: 0, tasks: new Set<string>(), estimated: false };
     row.cost += e.costUsd ?? 0;
     row.calls += 1;
@@ -77,6 +78,12 @@ export async function pilotMetrics() {
     accuracyResponses: accuracy.length,
     outcomes: { day14: byCheckpoint(14), day45: byCheckpoint(45) },
     avgCostPerStudent: costUsers ? totalCost / costUsers : null,
+    coach: {
+      calls: coachCalls.length,
+      costUsd: coachCalls.reduce((sum, e) => sum + (e.costUsd ?? 0), 0),
+      estimated: coachCalls.some((e) => e.estimated),
+      unpriced: coachCalls.filter((e) => e.priced === false || e.costUsd == null).length,
+    },
     totalLlmCalls: events.length,
     costEstimated: events.some((e) => e.estimated),
     unpricedCalls: events.filter((e) => e.priced === false).length,
@@ -100,7 +107,9 @@ export async function exportRows() {
       const o14 = d.outcomes.find((o) => o.checkpointDay === 14);
       const o45 = d.outcomes.find((o) => o.checkpointDay === 45);
       const gaps = JSON.parse(d.gapsJson) as GapRecord[];
-      const cost = events.filter((e) => e.diagnosisId === d.id).reduce((s, e) => s + (e.costUsd ?? 0), 0);
+      const calls = events.filter((e) => e.diagnosisId === d.id);
+      const coach = calls.filter((e) => e.task === "job_search_coach");
+      const cost = calls.reduce((s, e) => s + (e.costUsd ?? 0), 0);
       return {
         student: pseudonym(d.userId),
         diagnosis_month: d.createdAt.toISOString().slice(0, 7),
@@ -117,6 +126,10 @@ export async function exportRows() {
         d14_applications: o14?.applications ?? "", d14_interviews: o14?.interviews ?? "", d14_offers: o14?.offers ?? "", d14_employed: o14 ? String(o14.employed) : "",
         d45_applications: o45?.applications ?? "", d45_interviews: o45?.interviews ?? "", d45_offers: o45?.offers ?? "", d45_employed: o45 ? String(o45.employed) : "",
         llm_cost_usd: cost.toFixed(5),
+        coach_calls: coach.length,
+        coach_cost_usd: coach.reduce((sum, e) => sum + (e.costUsd ?? 0), 0).toFixed(5),
+        coach_unpriced_calls: coach.filter((e) => e.priced === false || e.costUsd == null).length,
+        coach_estimated: coach.some((e) => e.estimated),
         model_version: d.modelVersion,
         prompt_version: d.promptVersion,
       };

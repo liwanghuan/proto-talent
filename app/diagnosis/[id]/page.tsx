@@ -5,6 +5,7 @@ import { CONSENT_POINTS, CONSENT_VERSION } from "@/lib/privacy/consent";
 import { ConsentForm } from "@/app/onboard/ConsentForm";
 import { Badge, Bar, Card, LinkButton, PageHeader, ScoreRing, Steps } from "@/components/ui";
 import { FeedbackRating } from "@/components/client";
+import { remainingQuestions } from "@/lib/coach/quota";
 import { JobCoach } from "@/components/JobCoach";
 import { getRole, skillName } from "@/lib/skills/taxonomy";
 import { diagnosisView } from "@/lib/views";
@@ -135,7 +136,7 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
       {d.userId === user.id && (
         <Card>
           {await hasConsent(user.id) ? (
-            <JobCoach diagnosisId={id} />
+            <JobCoach key={id} diagnosisId={id} initialRemaining={await remainingQuestions(user.id)} />
           ) : (
             <>
               <h2 className="mb-3 text-lg font-semibold">Review the updated consent form to use the job-search coach</h2>
