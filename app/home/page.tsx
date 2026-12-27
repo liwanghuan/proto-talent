@@ -1,3 +1,4 @@
+import Dashboard from "./Dashboard";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireUser, hasConsent } from "@/lib/auth/session";
@@ -20,6 +21,7 @@ export default async function Home() {
       <div className="mb-6">
         <LinkButton href="/onboard">{diagnoses.length ? "Start a new diagnosis" : consent ? "Start your diagnosis" : "Get started"}</LinkButton>
       </div>
+      {diagnoses.length > 0 && <Dashboard userId={user.id} rows={diagnoses} />}
       {diagnoses.length === 0 ? (
         <Card><p className="text-slate-600">No diagnoses yet. Upload your resume and a job description to get your readiness score.</p></Card>
       ) : (
