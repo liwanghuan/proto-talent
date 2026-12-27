@@ -1,0 +1,21 @@
+import { test, expect } from "@playwright/test";
+import { openSampleDiagnosis } from "./sample";
+test("add, advance and delete an application", async ({ page }, info) => {
+  await openSampleDiagnosis(page, info.project.name);
+  await page.goto("/applications");
+  await page.getByLabel("Company").fill("Example");
+  await page.getByLabel("Job title").fill("Developer");
+  await page.getByRole("combobox", { name: "Stage" }).selectOption("Applied");
+  await page.getByLabel("Remind me on").fill("2020-01-01");
+  await page.getByText("Add application").click();
+  await expect(page.getByText(/Follow up now/)).toBeVisible();
+  await page.getByText("Example · Developer · Applied").click();
+  await page.getByRole("combobox", { name: "Stage" }).selectOption("Interview");
+  await page.getByText("Update application").click();
+  await expect(page.getByText(/1 applied · 1 interviews/)).toBeVisible();
+  await page.reload();
+  await page.getByText("Example · Developer · Interview").click();
+  await page.getByText("Remove entry").click();
+  await page.getByText("Confirm deletion").click();
+  await expect(page.getByText(/0 applied/)).toBeVisible();
+});
