@@ -1,3 +1,4 @@
+import { redactContacts } from "@/lib/privacy/redact";
 import { prisma } from "@/lib/db";
 import { runTask } from "@/lib/llm/client";
 import { interviewQuestionsTask } from "@/lib/llm/prompts/interviewQuestions";
@@ -23,7 +24,7 @@ export async function startOrResume(diagnosisId: string, userId: string) {
   const ctx = { userId, diagnosisId };
   const qs = await runTask(
     interviewQuestionsTask,
-    { role: getRole(d.targetJob.roleKey), gapSkillIds: gaps.map((g) => g.skillId), resumeText: decrypt(d.resume.rawText), seed: diagnosisId },
+    { role: getRole(d.targetJob.roleKey), gapSkillIds: gaps.map((g) => g.skillId), resumeText: redactContacts(decrypt(d.resume.rawText)), seed: diagnosisId },
     ctx,
   );
   // Order: behavioural, technical ×3, behavioural, resume deep-dive.
@@ -56,17 +57,22 @@ export async function submitAnswer(sessionId: string, userId: string, reply: str
   if (!turn) throw new Error("No open question");
 
   const ctx = { userId, diagnosisId: session.diagnosisId };
-  const exchanges = JSON.parse(turn.exchangesJson) as Exchange[];
-  exchanges.push({ role: "student", text: reply });
-  const decision = decide(turn.followUpCount, reply);
+  // Also cover exchanges saved before contact filtering was introduced.
+  const exchanges = (JSON.parse(turn.exchangesJson) as Exchange[]).map((entry) => ({
+    ...entry, text: redactContacts(entry.text),
+  }));
+  const question = redactContacts(turn.question);
+  const cleanReply = redactContacts(reply);
+  exchanges.push({ role: "student", text: cleanReply });
+  const decision = decide(turn.followUpCount, cleanReply);
 
   if (decision.kind === "follow_up") {
     const fu = await runTask(
       interviewFollowUpTask,
-      { question: turn.question, answer: studentAnswer(exchanges), reason: decision.reason, followUpNumber: turn.followUpCount + 1 },
+      { question, answer: studentAnswer(exchanges), reason: decision.reason, followUpNumber: turn.followUpCount + 1 },
       ctx,
     );
-    exchanges.push({ role: "interviewer", text: fu.data.follow_up });
+    exchanges.push({ role: "interviewer", text: redactContacts(fu.data.follow_up) });
     await prisma.interviewTurn.update({
       where: { id: turn.id },
       data: { exchangesJson: JSON.stringify(exchanges), followUpCount: turn.followUpCount + 1, answer: studentAnswer(exchanges) },
@@ -77,7 +83,7 @@ export async function submitAnswer(sessionId: string, userId: string, reply: str
   const answer = studentAnswer(exchanges);
   const score = await runTask(
     interviewScoreTask,
-    { questionType: turn.questionType as QuestionType, skillId: turn.skillId, question: turn.question, answer },
+    { questionType: turn.questionType as QuestionType, skillId: turn.skillId, question, answer },
     ctx,
   );
   await prisma.interviewTurn.update({
@@ -95,7 +101,14 @@ async function finish(sessionId: string, userId: string) {
     include: { turns: { orderBy: { index: "asc" } } },
   });
   const turns = session.turns.map((t) => ({
-    index: t.index, type: t.questionType, question: t.question, answer: t.answer ?? "", scores: JSON.parse(t.scoresJson!) as TurnScore,
+    index: t.index,
+    type: t.questionType,
+    question: redactContacts(t.question),
+    answer: redactContacts(t.answer ?? ""),
+    // Legacy scoring justifications can quote the original answer.
+    scores: JSON.parse(t.scoresJson!, (_, value) =>
+      typeof value === "string" ? redactContacts(value) : value,
+    ) as TurnScore,
   }));
   const summary = await runTask(interviewSummaryTask, { turns }, { userId, diagnosisId: session.diagnosisId });
   await prisma.interviewSession.update({

@@ -43,7 +43,16 @@ test("student completes diagnosis, plan, interview and report", async ({ page },
   const answer =
     "In my internship I first clarified the requirements with my mentor, then I designed the API endpoints and the database schema, because we needed to prevent double bookings. I wrote unit tests and integration tests, and the result was that the feature shipped on time with no bugs reported in the first month.";
   for (let q = 0; q < 6; q++) {
-    await page.getByTestId("answer-box").fill(answer);
+    await page.getByTestId("answer-box").fill(q === 0 ? answer + " me@example.com" : answer);
+    if (q === 0) {
+      await page.getByText(/Preview what will be sent/).click();
+      await expect(page.locator("details p")).toHaveText(answer + " [email removed]");
+      const request = page.waitForRequest((req) => req.url().endsWith("/answer") && req.method() === "POST");
+      await page.getByRole("button", { name: "Send answer" }).click();
+      expect((await request).postDataJSON().answer).toBe(answer + " [email removed]");
+      await expect(page.getByTestId("answer-box")).toHaveValue("", { timeout: 60_000 });
+      continue;
+    }
     await page.getByRole("button", { name: "Send answer" }).click();
     await expect(page.getByTestId("answer-box")).toHaveValue("", { timeout: 60_000 }).catch(() => {});
   }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { redactContacts } from "@/lib/privacy/redact";
 import { Button } from "@/components/ui";
 
 interface Turn {
@@ -20,7 +21,8 @@ export function InterviewChat({ sessionId, turns }: { sessionId: string; turns: 
   const bottom = useRef<HTMLDivElement>(null);
   const current = turns.find((t) => !t.scored);
   const visible = turns.filter((t) => t.scored || t === current);
-  const words = answer.trim().split(/\s+/).filter(Boolean).length;
+  const cleanAnswer = redactContacts(answer.trim());
+  const words = cleanAnswer.split(/\s+/).filter(Boolean).length;
 
   // Keep the braces: newer Chrome returns a Promise from scrollIntoView, and React would call it as the cleanup function.
   useEffect(() => {
@@ -29,14 +31,23 @@ export function InterviewChat({ sessionId, turns }: { sessionId: string; turns: 
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!answer.trim()) return;
+    if (!cleanAnswer || loading) return;
     setLoading(true);
     setError("");
-    const res = await fetch(`/api/interview/${sessionId}/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
-    setLoading(false);
-    if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "Something went wrong.");
-    setAnswer("");
-    router.refresh();
+    try {
+      const res = await fetch(`/api/interview/${sessionId}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answer: cleanAnswer }),
+      });
+      if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "Something went wrong.");
+      setAnswer("");
+      router.refresh();
+    } catch {
+      setError("Connection lost. Your draft is still here. Check your interview progress before retrying.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function abandon() {
@@ -67,7 +78,16 @@ export function InterviewChat({ sessionId, turns }: { sessionId: string; turns: 
       <div ref={bottom} />
       {current && (
         <form onSubmit={send} className="sticky bottom-0 space-y-2 border-t border-slate-200 bg-slate-50 pb-2 pt-3">
-          <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} placeholder="Type your answer. Aim for at least 30 words and use concrete examples." className="w-full rounded-lg border border-slate-300 p-3 text-sm" data-testid="answer-box" />
+          <p id="interview-privacy" className="text-xs text-slate-600">
+            Your answer is saved and sent to AI for feedback. Leave out personal details.
+          </p>
+          {cleanAnswer !== answer.trim() && (
+            <details className="rounded-lg bg-teal-50 p-2 text-sm text-teal-900">
+              <summary className="cursor-pointer">Contact details detected · Preview what will be sent</summary>
+              <p className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words">{cleanAnswer}</p>
+            </details>
+          )}
+          <textarea aria-describedby="interview-privacy" readOnly={loading} maxLength={5000} value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} placeholder="Type your answer. Aim for at least 30 words and use concrete examples." className="w-full rounded-lg border border-slate-300 p-3 text-sm" data-testid="answer-box" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`text-xs ${words >= 30 ? "text-emerald-700" : "text-slate-500"}`}>{words} words</span>
             <div className="flex gap-2">
@@ -75,7 +95,7 @@ export function InterviewChat({ sessionId, turns }: { sessionId: string; turns: 
               <Button type="submit" disabled={loading || !answer.trim()}>{loading ? "Interviewer is thinking…" : "Send answer"}</Button>
             </div>
           </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         </form>
       )}
     </div>
