@@ -39,6 +39,7 @@ export default async function Home() {
                 </div>
                 <div className="flex flex-wrap gap-2 text-sm">
                   <Link className="text-brand underline" href={`/diagnosis/${d.id}`}>Diagnosis</Link>
+                  <Link className="text-brand underline" href={`/explore?id=${d.id}`}>Compare roles</Link>
                   <Link className="text-brand underline" href={`/plan/${d.id}`}>Plan</Link>
                   <Link className="text-brand underline" href={`/interview/${d.id}`}>Interview</Link>
                   <Link className="text-brand underline" href={`/report/${d.id}`}>Report</Link>
