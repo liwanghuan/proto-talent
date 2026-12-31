@@ -8,6 +8,7 @@ import { FeedbackRating } from "@/components/client";
 import { JobCoach } from "@/components/JobCoach";
 import { getRole, skillName } from "@/lib/skills/taxonomy";
 import { diagnosisView } from "@/lib/views";
+import { Keywords } from "@/components/Keywords";
 
 export default async function DiagnosisPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -39,6 +40,7 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
       </Card>
 
       <Card>
+        {d.userId === user.id && <Keywords roleKey={d.targetJob.roleKey} jd={d.targetJob.jdText} encrypted={d.resume.rawText} skills={skills} />}
         <h2 className="text-lg font-semibold">Priority gaps</h2>
         <p className="text-sm text-slate-500">Ranked by importance × how far you are from the required level. Up to 8 are shown.</p>
         {gaps.length === 0 && <p className="mt-4 text-emerald-700">No gaps: your resume covers every mapped requirement.</p>}
