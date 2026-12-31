@@ -1,3 +1,4 @@
+import NextStep from "./NextStep";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireUser, hasConsent } from "@/lib/auth/session";
@@ -17,6 +18,7 @@ export default async function Home() {
       <PageHeader eyebrow="Your workspace" title="Job readiness">
         <p>{user.email}</p>
       </PageHeader>
+      {consent && diagnoses[0] && <NextStep id={diagnoses[0].id} />}
       <div className="mb-6">
         <LinkButton href="/onboard">{diagnoses.length ? "Start a new diagnosis" : consent ? "Start your diagnosis" : "Get started"}</LinkButton>
       </div>
