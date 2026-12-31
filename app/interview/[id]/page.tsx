@@ -55,6 +55,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ id: 
       <Steps current={3} diagnosisId={id} />
       {header}
       <InterviewResults turns={session.turns} summaryJson={session.summaryJson} />
+      {d.userId === user.id && <LinkButton href={`/drills?diagnosis=${id}`}>Review weak answers →</LinkButton>}
       <div className="flex flex-wrap justify-end gap-2">
         {d.userId === user.id && <ActionButton variant="secondary" endpoint={`/api/diagnosis/${id}/interview`} label="Practise again" pendingLabel="Preparing…" />}
         <LinkButton href={`/report/${id}`}>Next: full report →</LinkButton>
