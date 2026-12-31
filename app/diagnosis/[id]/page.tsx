@@ -116,6 +116,7 @@ export default async function DiagnosisPage({ params }: { params: Promise<{ id: 
         </details>
       </Card>
 
+      {d.userId === user.id && <LinkButton href={`/writer?id=${id}`}>Draft application materials</LinkButton>}
       {rewrite && rewrite.suggestions.length > 0 && (
         <Card>
           <h2 className="text-lg font-semibold">Resume wording suggestions</h2>
