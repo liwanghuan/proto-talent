@@ -10,7 +10,14 @@ const { currentUser, ownedDiagnosis, hasConsent, runTask } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/session", () => ({ currentUser, ownedDiagnosis, hasConsent }));
-vi.mock("@/lib/db", () => ({ prisma: { plan: { findFirst: async () => null } } }));
+const reserveQuestion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/coach/quota", () => ({ reserveQuestion }));
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    plan: { findFirst: async () => null },
+    interviewSession: { findFirst: async () => null },
+  },
+}));
 vi.mock("@/lib/privacy/crypto", () => ({ decrypt: () => "Sample resume" }));
 vi.mock("@/lib/llm/client", () => ({ runTask }));
 vi.mock("@/lib/events", () => ({ track: vi.fn() }));
@@ -32,6 +39,7 @@ function postQuestion() {
 describe("job coach access and AI input", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    reserveQuestion.mockResolvedValue(19);
     currentUser.mockResolvedValue({ id: "student", role: "student" });
     hasConsent.mockResolvedValue(true);
     ownedDiagnosis.mockResolvedValue({
@@ -40,7 +48,9 @@ describe("job coach access and AI input", () => {
       readinessScore: 54,
       gapsJson: "[]",
       recommendationsJson: "[]",
-      targetJob: { roleKey: "backend_engineer", jdText: "Backend engineer" },
+      skillAssessmentsJson: "[]",
+      rewriteJson: null,
+      targetJob: { roleKey: "backend_engineer", jdText: "Backend engineer", weeklyHours: 6, parsedJson: "{}" },
       resume: { rawText: "encrypted" },
     });
     runTask.mockResolvedValue({ data: { reply: "Let's practise.", suggested_questions: [] } });
@@ -51,6 +61,7 @@ describe("job coach access and AI input", () => {
     expect(runTask).toHaveBeenCalledWith(
       jobCoachTask,
       expect.objectContaining({
+        context: expect.objectContaining({ weeklyHours: 6, interviewFeedback: null }),
         question: "Contact me at [email removed]",
         history: [
           { role: "user", content: "Phone [phone removed]" },
@@ -59,6 +70,12 @@ describe("job coach access and AI input", () => {
       }),
       { userId: "student", diagnosisId: "d1" },
     );
+  });
+
+  it("rejects an exhausted daily allowance before calling the model", async () => {
+    reserveQuestion.mockResolvedValue(null);
+    expect((await postQuestion()).status).toBe(429);
+    expect(runTask).not.toHaveBeenCalled();
   });
 
   it("returns 404 even when an admin can view someone else's diagnosis", async () => {
